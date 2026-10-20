@@ -78,6 +78,25 @@ add_module_config() {
   module_configs+=("$symbol")
 }
 
+add_optional_module_config() {
+  local symbol="$1"
+  local state
+
+  state="$(./scripts/config --file "$BASE_CONFIG" --state "$symbol")"
+
+  case "$state" in
+    y)
+      # Preserve existing built-in settings.
+      ;;
+    m|n)
+      config_args+=(--module "$symbol")
+      ;;
+    *)
+      echo "Error: unknown or unavailable Kconfig symbol: $symbol" >&2
+      exit 1
+      ;;
+  esac
+}
 
 check_config_state() {
   local symbol="$1"
@@ -119,6 +138,23 @@ verify_config_states() {
   fi
 }
 
+verify_enabled_config() {
+  local symbol="$1"
+  local actual
+
+  actual="$(./scripts/config --file .config --state "$symbol")"
+
+  case "$actual" in
+    y|m)
+      echo "OK: $symbol=$actual"
+      ;;
+    *)
+      echo "Error: $symbol expected state 'y' or 'm' but got '$actual'" >&2
+      exit 1
+      ;;
+  esac
+}
+
 add_module_config CONFIG_XFS_FS
 add_module_config CONFIG_F2FS_FS
 add_module_config CONFIG_BLK_DEV_NBD
@@ -151,12 +187,30 @@ add_enable_config CONFIG_STAGING
 add_module_config CONFIG_NFT_COMPAT
 add_module_config CONFIG_NFT_REDIR
 add_module_config CONFIG_NFT_CT
+
+# XFRM / IPsec support for strongSwan
+add_module_config CONFIG_XFRM_USER
+add_module_config CONFIG_XFRM_INTERFACE
+add_module_config CONFIG_INET_ESP
+
+# Preserve built-in crypto algorithms and request modules otherwise.
+add_optional_module_config CONFIG_CRYPTO_AES
+add_optional_module_config CONFIG_CRYPTO_CBC
+add_optional_module_config CONFIG_CRYPTO_HMAC
+add_optional_module_config CONFIG_CRYPTO_SHA1
+add_optional_module_config CONFIG_CRYPTO_SHA256
+
 add_enable_config CONFIG_MODULE_COMPRESS
 add_enable_config CONFIG_MODULE_COMPRESS_XZ
 
 ./scripts/config "${config_args[@]}"
 make olddefconfig
 verify_config_states
+verify_enabled_config CONFIG_CRYPTO_AES
+verify_enabled_config CONFIG_CRYPTO_CBC
+verify_enabled_config CONFIG_CRYPTO_HMAC
+verify_enabled_config CONFIG_CRYPTO_SHA1
+verify_enabled_config CONFIG_CRYPTO_SHA256
 
 echo "KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-<not set>}"
 echo "KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-<not set>}"
