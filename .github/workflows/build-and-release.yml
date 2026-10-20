@@ -76,6 +76,8 @@ jobs:
             libncurses-dev \
             libssl-dev \
             qemu-utils \
+            e2fsprogs \
+            rsync \
             xz-utils
 
       - name: Restore WSL2 kernel source tarball cache

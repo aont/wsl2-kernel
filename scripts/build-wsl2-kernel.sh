@@ -19,7 +19,7 @@ Options:
 
 Outputs:
   - arch/x86/boot/bzImage
-  - modules-<kernelrelease>.vhdx (generated via Microsoft/scripts/gen_modules_vhdx.sh)
+  - modules-<kernelrelease>.vhdx (generated via Microsoft's VHDX script)
 
 Environment variables:
   KBUILD_BUILD_USER    Optional build user branding.
@@ -220,25 +220,41 @@ file arch/x86/boot/bzImage
 
 KERNEL_RELEASE="$(make -s kernelrelease)"
 MODULES_STAGE_DIR="$(mktemp -d)"
+HEADERS_STAGE_DIR="$(mktemp -d)"
+PERF_STAGE_DIR="$(mktemp -d)"
 MODULES_VHDX_PATH="${SOURCE_DIR}/modules-${KERNEL_RELEASE}.vhdx"
-VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_modules_vhdx.sh"
+ARTIFACTS_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_artifacts_vhdx.sh"
+MODULES_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_modules_vhdx.sh"
 
-trap 'rm -rf "${MODULES_STAGE_DIR}"' EXIT
+trap 'rm -rf "${MODULES_STAGE_DIR}" "${HEADERS_STAGE_DIR}" "${PERF_STAGE_DIR}"' EXIT
 
-if [[ ! -x "$VHDX_SCRIPT_PATH" ]]; then
-  echo "Error: Microsoft modules VHDX script not found or not executable: $VHDX_SCRIPT_PATH" >&2
-  exit 1
-fi
+if [[ -x "$ARTIFACTS_VHDX_SCRIPT_PATH" ]]; then
+  make INSTALL_MOD_PATH="$MODULES_STAGE_DIR" modules_install
+  make headers_install INSTALL_HDR_PATH="$HEADERS_STAGE_DIR"
+  make -C tools/perf \
+    NO_JEVENTS=1 NO_JVMTI=1 NO_LIBTRACEEVENT=1 \
+    install DESTDIR="$PERF_STAGE_DIR" prefix=/
 
-make INSTALL_MOD_PATH="$MODULES_STAGE_DIR" modules_install
+  "$ARTIFACTS_VHDX_SCRIPT_PATH" \
+    "$MODULES_STAGE_DIR" \
+    "$HEADERS_STAGE_DIR" \
+    "$PERF_STAGE_DIR" \
+    "$KERNEL_RELEASE" \
+    "$MODULES_VHDX_PATH"
+elif [[ -x "$MODULES_VHDX_SCRIPT_PATH" ]]; then
+  make INSTALL_MOD_PATH="$MODULES_STAGE_DIR" modules_install
 
-# gen_modules_vhdx.sh uses losetup and requires elevated privileges on
-# GitHub-hosted runners.
-if command -v sudo >/dev/null 2>&1; then
-  sudo "$VHDX_SCRIPT_PATH" "$MODULES_STAGE_DIR" "$KERNEL_RELEASE" "$MODULES_VHDX_PATH"
-  sudo chown "$(id -u):$(id -g)" "$MODULES_VHDX_PATH"
+  # gen_modules_vhdx.sh uses losetup and requires elevated privileges on
+  # GitHub-hosted runners.
+  if command -v sudo >/dev/null 2>&1; then
+    sudo "$MODULES_VHDX_SCRIPT_PATH" "$MODULES_STAGE_DIR" "$KERNEL_RELEASE" "$MODULES_VHDX_PATH"
+    sudo chown "$(id -u):$(id -g)" "$MODULES_VHDX_PATH"
+  else
+    "$MODULES_VHDX_SCRIPT_PATH" "$MODULES_STAGE_DIR" "$KERNEL_RELEASE" "$MODULES_VHDX_PATH"
+  fi
 else
-  "$VHDX_SCRIPT_PATH" "$MODULES_STAGE_DIR" "$KERNEL_RELEASE" "$MODULES_VHDX_PATH"
+  echo "Error: Microsoft VHDX generation script not found or not executable: $ARTIFACTS_VHDX_SCRIPT_PATH or $MODULES_VHDX_SCRIPT_PATH" >&2
+  exit 1
 fi
 
 echo
