@@ -57,6 +57,15 @@ if [[ ! -d "$SOURCE_DIR" ]]; then
 fi
 
 cd "$SOURCE_DIR"
+
+ARTIFACTS_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_artifacts_vhdx.sh"
+MODULES_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_modules_vhdx.sh"
+
+if [[ ! -x "$ARTIFACTS_VHDX_SCRIPT_PATH" && ! -x "$MODULES_VHDX_SCRIPT_PATH" ]]; then
+  echo "Error: neither Microsoft VHDX generation script was found or executable: $ARTIFACTS_VHDX_SCRIPT_PATH, $MODULES_VHDX_SCRIPT_PATH" >&2
+  exit 1
+fi
+
 cp "$BASE_CONFIG" .config
 
 config_args=(--file .config)
@@ -223,9 +232,6 @@ MODULES_STAGE_DIR="$(mktemp -d)"
 HEADERS_STAGE_DIR="$(mktemp -d)"
 PERF_STAGE_DIR="$(mktemp -d)"
 MODULES_VHDX_PATH="${SOURCE_DIR}/modules-${KERNEL_RELEASE}.vhdx"
-ARTIFACTS_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_artifacts_vhdx.sh"
-MODULES_VHDX_SCRIPT_PATH="${SOURCE_DIR}/Microsoft/scripts/gen_modules_vhdx.sh"
-
 trap 'rm -rf "${MODULES_STAGE_DIR}" "${HEADERS_STAGE_DIR}" "${PERF_STAGE_DIR}"' EXIT
 
 if [[ -x "$ARTIFACTS_VHDX_SCRIPT_PATH" ]]; then
@@ -252,9 +258,6 @@ elif [[ -x "$MODULES_VHDX_SCRIPT_PATH" ]]; then
   else
     "$MODULES_VHDX_SCRIPT_PATH" "$MODULES_STAGE_DIR" "$KERNEL_RELEASE" "$MODULES_VHDX_PATH"
   fi
-else
-  echo "Error: Microsoft VHDX generation script not found or not executable: $ARTIFACTS_VHDX_SCRIPT_PATH or $MODULES_VHDX_SCRIPT_PATH" >&2
-  exit 1
 fi
 
 echo
