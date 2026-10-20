@@ -42,19 +42,19 @@ jobs:
           fi
 
           KERNEL_VERSION="${KERNEL_TAG#linux-msft-wsl-}"
-          RELEASE_MAJOR_MINOR="v1.1"
-          MAX_PATCH="$(
-            git tag --list "${RELEASE_MAJOR_MINOR}.*" \
-              | sed -nE "s/^${RELEASE_MAJOR_MINOR}\.([0-9]+)$/\1/p" \
-              | sort -n \
+          MAX_VERSION="$(
+            git tag --list 'v*.*.*' \
+              | sed -nE 's/^v([0-9]+)\.([0-9]+)\.([0-9]+)$/\1.\2.\3/p' \
+              | sort -V \
               | tail -n 1
           )"
 
-          if [[ -z "$MAX_PATCH" ]]; then
-            MAX_PATCH=0
+          if [[ -z "$MAX_VERSION" ]]; then
+            RELEASE_TAG="v0.0.1"
+          else
+            IFS=. read -r RELEASE_MAJOR RELEASE_MINOR MAX_PATCH <<< "$MAX_VERSION"
+            RELEASE_TAG="v${RELEASE_MAJOR}.${RELEASE_MINOR}.$((MAX_PATCH + 1))"
           fi
-
-          RELEASE_TAG="${RELEASE_MAJOR_MINOR}.$((MAX_PATCH + 1))"
 
           echo "kernel_tag=$KERNEL_TAG" >> "$GITHUB_OUTPUT"
           echo "kernel_version=$KERNEL_VERSION" >> "$GITHUB_OUTPUT"
