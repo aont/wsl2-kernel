@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       kernel_tag:
-        description: "WSL2 kernel tag from microsoft/WSL2-Linux-Kernel (e.g. linux-msft-wsl-6.18.26.3)"
+        description: "WSL2 kernel tag from microsoft/WSL2-Linux-Kernel (e.g. linux-msft-wsl-6.18.54.1)"
         required: true
-        default: linux-msft-wsl-6.18.26.3
+        default: linux-msft-wsl-6.18.54.1
   push:
     tags:
       - "linux-msft-wsl-*"
