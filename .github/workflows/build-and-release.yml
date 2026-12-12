@@ -9,9 +9,6 @@ on:
         type: string
   schedule:
     - cron: "0 0 * * *"
-  push:
-    tags:
-      - "linux-msft-wsl-*"
 
 permissions:
   contents: write
@@ -38,9 +35,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            KERNEL_TAG="$GITHUB_REF_NAME"
-          elif [[ -z "$KERNEL_TAG" ]]; then
+          if [[ -z "$KERNEL_TAG" ]]; then
             if ! KERNEL_TAG="$(curl -fsSL 'https://api.github.com/repos/microsoft/WSL2-Linux-Kernel/releases/latest' | jq -er '.tag_name')"; then
               echo "Could not resolve the latest Microsoft WSL2 kernel release tag" >&2
               exit 1
