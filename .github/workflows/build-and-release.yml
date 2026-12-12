@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: wsl2-kernel-release
+  queue: max
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -64,7 +68,50 @@ jobs:
           echo "kernel_version=$KERNEL_VERSION" >> "$GITHUB_OUTPUT"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
+      - name: Check for an existing build on the release tag
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KERNEL_VERSION: ${{ steps.vars.outputs.kernel_version }}
+          RELEASE_TAG: ${{ steps.vars.outputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          RELEASE_FILE="$(mktemp)"
+          trap 'rm -f "$RELEASE_FILE"' EXIT
+          HTTP_STATUS="$(curl -sSL --output "$RELEASE_FILE" --write-out '%{http_code}' \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")"
+
+          case "$HTTP_STATUS" in
+            200)
+              BUILD_EXISTS="$(jq -rs --arg tag "$RELEASE_TAG" --arg version "$KERNEL_VERSION" '
+                .[0]
+                | [.assets[] | select(.state == "uploaded") | .name] as $assets
+                | .tag_name == $tag and .draft == false and
+                  any($assets[] | select(startswith("bzImage-")) | ltrimstr("bzImage-");
+                    (. == $version or startswith($version + "-")) and
+                    (. as $suffix | $assets | index("modules-\($suffix).vhdx") != null))
+              ' "$RELEASE_FILE")"
+              ;;
+            404)
+              BUILD_EXISTS=false
+              ;;
+            *)
+              echo "Could not check GitHub Release $RELEASE_TAG (HTTP $HTTP_STATUS)" >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ "$BUILD_EXISTS" == true ]]; then
+            echo "Skipping kernel $KERNEL_VERSION. GitHub Release $RELEASE_TAG already has the kernel image and modules."
+          fi
+          echo "exists=$BUILD_EXISTS" >> "$GITHUB_OUTPUT"
+
       - name: Install build dependencies
+        if: steps.published.outputs.exists == 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -85,12 +132,14 @@ jobs:
             xz-utils
 
       - name: Restore WSL2 kernel source tarball cache
+        if: steps.published.outputs.exists == 'false'
         uses: actions/cache@v4
         with:
           path: .cache/wsl2-kernel-source/${{ steps.vars.outputs.kernel_tag }}.tar.gz
           key: wsl2-kernel-source-${{ steps.vars.outputs.kernel_tag }}
 
       - name: Download or reuse WSL2 kernel source tarball
+        if: steps.published.outputs.exists == 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -110,6 +159,7 @@ jobs:
           tar xzf "$TARBALL"
 
       - name: Prepare base config for build script
+        if: steps.published.outputs.exists == 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -125,6 +175,7 @@ jobs:
           fi
 
       - name: Build kernel and modules
+        if: steps.published.outputs.exists == 'false'
         env:
           KBUILD_BUILD_USER: ${{ github.repository_owner }}
           KBUILD_BUILD_HOST: github
@@ -135,6 +186,7 @@ jobs:
           ./scripts/build-wsl2-kernel.sh -k "${{ steps.vars.outputs.kernel_version }}"
 
       - name: Collect artifacts
+        if: steps.published.outputs.exists == 'false'
         id: artifacts
         shell: bash
         run: |
@@ -149,12 +201,14 @@ jobs:
           echo "kernel_release=$KERNEL_RELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Upload workflow artifacts
+        if: steps.published.outputs.exists == 'false'
         uses: actions/upload-artifact@v4
         with:
           name: wsl2-kernel-${{ steps.artifacts.outputs.kernel_release }}
           path: dist/*
 
       - name: Create or update GitHub Release
+        if: steps.published.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.vars.outputs.release_tag }}

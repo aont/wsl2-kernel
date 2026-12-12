@@ -102,6 +102,7 @@ Restart WSL (`wsl --shutdown`) and start your distro. `.wslconfig` is the correc
 This repository includes `.github/workflows/build-and-release.yml`, which builds a WSL2 kernel and publishes release assets automatically.
 In short: trigger manually (or by pushing a `linux-msft-wsl-*` tag), build kernel + modules from the selected Microsoft tag, upload CI artifacts, and create/update a GitHub Release containing `bzImage`, modules VHDX, and checksums.
 When triggering the workflow manually, leave `kernel_tag` blank to use the latest release tag from `microsoft/WSL2-Linux-Kernel`.
+The workflow skips the build if this repository's GitHub Release for the chosen release tag already contains both the kernel image and modules VHDX for the selected kernel version.
 The workflow caches the downloaded, unexpanded WSL2 kernel source tarball under a key that includes the Microsoft kernel tag, so later builds for the same version reuse the cached tarball before extraction.
 
 ---
