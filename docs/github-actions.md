@@ -11,9 +11,11 @@ release.
 
 ## What the workflow publishes
 
-1. It reuses the highest `v0.0.N` tag on the selected commit. If there is no
-   such tag on that commit, it uses the next version in the repository,
-   starting at `v0.0.1`.
+1. It reuses the highest `vMAJOR.MINOR.PATCH` tag on the selected commit.
+   All three components must be non-negative integers without leading zeros.
+   If the commit has no matching tag, it increments the patch number of the
+   highest matching tag in the repository. If the repository has no matching
+   tags, it starts at `v0.0.1`.
 2. It skips the build if the release for that tag already contains both
    uploaded assets with a matching kernel release suffix for the selected
    Microsoft version.
