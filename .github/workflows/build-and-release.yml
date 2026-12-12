@@ -42,18 +42,22 @@ jobs:
           fi
 
           KERNEL_VERSION="${KERNEL_TAG#linux-msft-wsl-}"
-          MAX_VERSION="$(
-            git tag --list 'v*.*.*' \
-              | sed -nE 's/^v([0-9]+)\.([0-9]+)\.([0-9]+)$/\1.\2.\3/p' \
-              | sort -V \
-              | tail -n 1
-          )"
+          RELEASE_TAG="$(git tag --points-at HEAD --sort=version:refname | tail -n 1)"
 
-          if [[ -z "$MAX_VERSION" ]]; then
-            RELEASE_TAG="v0.0.1"
-          else
-            IFS=. read -r RELEASE_MAJOR RELEASE_MINOR MAX_PATCH <<< "$MAX_VERSION"
-            RELEASE_TAG="v${RELEASE_MAJOR}.${RELEASE_MINOR}.$((MAX_PATCH + 1))"
+          if [[ -z "$RELEASE_TAG" ]]; then
+            MAX_VERSION="$(
+              git tag --list 'v*.*.*' \
+                | sed -nE 's/^v([0-9]+)\.([0-9]+)\.([0-9]+)$/\1.\2.\3/p' \
+                | sort -V \
+                | tail -n 1
+            )"
+
+            if [[ -z "$MAX_VERSION" ]]; then
+              RELEASE_TAG="v0.0.1"
+            else
+              IFS=. read -r RELEASE_MAJOR RELEASE_MINOR MAX_PATCH <<< "$MAX_VERSION"
+              RELEASE_TAG="v${RELEASE_MAJOR}.${RELEASE_MINOR}.$((MAX_PATCH + 1))"
+            fi
           fi
 
           echo "kernel_tag=$KERNEL_TAG" >> "$GITHUB_OUTPUT"
@@ -159,6 +163,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.vars.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
           name: WSL2 kernel ${{ steps.vars.outputs.kernel_tag }}
           body: |
             Built from `microsoft/WSL2-Linux-Kernel` tag `${{ steps.vars.outputs.kernel_tag }}`.
