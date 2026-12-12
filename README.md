@@ -16,7 +16,6 @@ A short, practical guide for building a WSL2 kernel and configuring Windows to u
 ## Minimal prerequisites
 
 * Windows with WSL2 enabled and working.
-* Optional: a container runtime if you want an isolated build environment (details moved to `docs-singularity-reference.md`).
 * Standard kernel build tools (gcc, make, libssl-dev, libelf-dev, ncurses-dev, bc, etc.) in your build environment.
 * Enough CPU, RAM, and disk space for a kernel build.
 
@@ -53,8 +52,6 @@ For Ubuntu/Debian, for example:
 ```bash
 sudo apt-get install -y bc bison build-essential cpio dwarves flex libelf-dev libncurses-dev libssl-dev qemu-utils xz-utils
 ```
-
-If you want to use Singularity/Apptainer, see `docs-singularity-reference.md`.
 
 Run the automation script for kernel tree preparation and build steps:
 
@@ -112,7 +109,6 @@ The workflow caches the downloaded, unexpanded WSL2 kernel source tarball under 
 * Microsoft WSL2 kernel repo (source & tags). ([GitHub][1])
 * How to obtain kernel config from a running kernel (`/proc/config.gz`). ([Super User][2])
 * Microsoft / community guides on building WSL custom kernels. ([Microsoft Learn][7])
-* Singularity / Apptainer notes are moved to `docs-singularity-reference.md`.
 * kbuild docs: `KBUILD_BUILD_USER` and `KBUILD_BUILD_HOST`. ([Kernel Document][5])
 
 [1]: https://github.com/microsoft/WSL2-Linux-Kernel "microsoft/WSL2-Linux-Kernel: The source for ..."

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
-# Run this script *inside* the Singularity/Apptainer container.
 # Expected layout in the current directory:
 # - config.txt
 # - WSL2-Linux-Kernel-linux-msft-wsl-<version>/
