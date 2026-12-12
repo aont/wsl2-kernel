@@ -7,6 +7,8 @@ on:
         description: "WSL2 kernel tag (e.g. linux-msft-wsl-6.18.54.1). Leave blank to use the latest Microsoft release."
         required: false
         type: string
+  schedule:
+    - cron: "0 0 * * *"
   push:
     tags:
       - "linux-msft-wsl-*"
@@ -36,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             KERNEL_TAG="$GITHUB_REF_NAME"
           elif [[ -z "$KERNEL_TAG" ]]; then
             if ! KERNEL_TAG="$(curl -fsSL 'https://api.github.com/repos/microsoft/WSL2-Linux-Kernel/releases/latest' | jq -er '.tag_name')"; then
