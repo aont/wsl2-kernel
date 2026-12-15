@@ -30,13 +30,20 @@ jobs:
       - name: Resolve tags
         id: vars
         env:
+          GH_TOKEN: ${{ github.token }}
           KERNEL_TAG: ${{ inputs.kernel_tag }}
         shell: bash
         run: |
           set -euo pipefail
 
           if [[ -z "$KERNEL_TAG" ]]; then
-            if ! KERNEL_TAG="$(curl -fsSL 'https://api.github.com/repos/microsoft/WSL2-Linux-Kernel/releases/latest' | jq -er '.tag_name')"; then
+            if ! KERNEL_TAG="$(
+              curl -fsSL \
+                -H 'Accept: application/vnd.github+json' \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                'https://api.github.com/repos/microsoft/WSL2-Linux-Kernel/releases/latest' \
+                | jq -er '.tag_name'
+            )"; then
               echo "Could not resolve the latest Microsoft WSL2 kernel release tag" >&2
               exit 1
             fi
