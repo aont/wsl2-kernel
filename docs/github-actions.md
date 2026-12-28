@@ -11,19 +11,26 @@ release.
 
 ## What the workflow publishes
 
-1. It reuses the highest `vMAJOR.MINOR.PATCH` tag on the selected commit.
-   All three components must be non-negative integers without leading zeros.
-   If the commit has no matching tag, it increments the patch number of the
-   highest matching tag in the repository. If the repository has no matching
-   tags, it starts at `v0.0.1`.
-2. It skips the build if the release for that tag already contains both
-   uploaded assets with a matching kernel release suffix for the selected
-   Microsoft version.
-3. When a build is needed, it reuses the cached source tarball for the Microsoft
-   tag if available and builds with the base configuration from that source
-   tree.
-4. It uploads `bzImage-<kernelrelease>` and `modules-<kernelrelease>.vhdx` as
-   workflow artifacts and attaches both to the GitHub Release.
+1. The workflow resolves the Microsoft kernel version, finds all Git tags on
+   the selected commit, and reads every page of the
+   [GitHub Releases API](https://docs.github.com/ja/rest/releases/releases#list-releases).
+   An API error stops the workflow before the build.
+2. It skips the build if any published release tagged on that commit contains
+   both `bzImage-<kernelrelease>` and `modules-<kernelrelease>.vhdx` as uploaded
+   assets. The two files must share the same `<kernelrelease>`, which must be
+   the selected Microsoft version or start with that version followed by `-`.
+   An existing release with complete pairs for multiple versions counts as
+   published for each of those versions.
+3. For an unpublished commit and kernel version, it increments the patch
+   number of the highest `vMAJOR.MINOR.PATCH` across the repository's Git tags
+   and release tag names, including drafts. All three components must be
+   non-negative integers without leading zeros. With no matching version, it
+   starts at `v0.0.1`.
+4. The workflow builds with the Microsoft source tree's base configuration
+   and reuses the cached source tarball when available. After a successful
+   build, it uploads both files as workflow artifacts and publishes them in a
+   new GitHub Release with a new tag on the selected commit. Each new release
+   contains one kernel version, and the same commit can have multiple releases.
 
 See the [README](../README.md#use-a-release) for how to configure WSL 2 with
 the published files.

@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve tags
+      - name: Resolve Microsoft kernel tag
         id: vars
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,65 +55,58 @@ jobs:
           fi
 
           KERNEL_VERSION="${KERNEL_TAG#linux-msft-wsl-}"
-          latest_release_tag() {
-            git tag --list 'v*.*.*' --sort=version:refname "$@" \
-              | sed -nE '/^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$/p' \
-              | tail -n 1
-          }
-
-          RELEASE_TAG="$(latest_release_tag --points-at HEAD)"
-          if [[ -z "$RELEASE_TAG" ]]; then
-            LATEST_RELEASE_TAG="$(latest_release_tag)"
-            LATEST_RELEASE_TAG="${LATEST_RELEASE_TAG:-v0.0.0}"
-            NEXT_PATCH="$(python3 -c 'print(int(input()) + 1)' <<< "${LATEST_RELEASE_TAG##*.}")"
-            RELEASE_TAG="${LATEST_RELEASE_TAG%.*}.$NEXT_PATCH"
-          fi
-
           echo "kernel_tag=$KERNEL_TAG" >> "$GITHUB_OUTPUT"
           echo "kernel_version=$KERNEL_VERSION" >> "$GITHUB_OUTPUT"
-          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Check for an existing build on the release tag
+      - name: Check published builds and select a new release tag
         id: published
         env:
           GH_TOKEN: ${{ github.token }}
           KERNEL_VERSION: ${{ steps.vars.outputs.kernel_version }}
-          RELEASE_TAG: ${{ steps.vars.outputs.release_tag }}
         shell: bash
         run: |
           set -euo pipefail
 
-          RELEASE_FILE="$(mktemp)"
-          trap 'rm -f "$RELEASE_FILE"' EXIT
-          HTTP_STATUS="$(curl -sSL --output "$RELEASE_FILE" --write-out '%{http_code}' \
-            -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")"
-
-          case "$HTTP_STATUS" in
-            200)
-              BUILD_EXISTS="$(jq -rs --arg tag "$RELEASE_TAG" --arg version "$KERNEL_VERSION" '
-                .[0]
-                | [.assets[] | select(.state == "uploaded") | .name] as $assets
-                | .tag_name == $tag and .draft == false and
-                  any($assets[] | select(startswith("bzImage-")) | ltrimstr("bzImage-");
-                    (. == $version or startswith($version + "-")) and
-                    (. as $suffix | $assets | index("modules-\($suffix).vhdx") != null))
-              ' "$RELEASE_FILE")"
-              ;;
-            404)
-              BUILD_EXISTS=false
-              ;;
-            *)
-              echo "Could not check GitHub Release $RELEASE_TAG (HTTP $HTTP_STATUS)" >&2
-              exit 1
-              ;;
-          esac
-
-          if [[ "$BUILD_EXISTS" == true ]]; then
-            echo "Skipping kernel $KERNEL_VERSION. GitHub Release $RELEASE_TAG already has the kernel image and modules."
+          COMMIT_TAGS="$(git tag --points-at HEAD)"
+          if ! RELEASES="$(
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              | jq -ce 'if type == "array" and all(.[]; type == "array")
+                         then add // []
+                         else error("Expected an array of release pages") end'
+          )"; then
+            echo "Could not list GitHub Releases for $GITHUB_REPOSITORY" >&2
+            exit 1
           fi
-          echo "exists=$BUILD_EXISTS" >> "$GITHUB_OUTPUT"
+
+          PUBLISHED_TAG="$(jq -er --arg tags "$COMMIT_TAGS" --arg version "$KERNEL_VERSION" '
+            ($tags | split("\n")) as $commit_tags
+            | first(.[]
+                | select(.draft == false and (.tag_name as $tag | $commit_tags | index($tag) != null))
+                | [.assets[] | select(.state == "uploaded") | .name] as $assets
+                | select(any($assets[] | select(startswith("bzImage-")) | ltrimstr("bzImage-");
+                    (. == $version or startswith($version + "-")) and
+                    (. as $suffix | $assets | index("modules-\($suffix).vhdx") != null)))
+                | .tag_name) // ""
+          ' <<< "$RELEASES")"
+
+          if [[ -n "$PUBLISHED_TAG" ]]; then
+            echo "Skipping kernel $KERNEL_VERSION. GitHub Release $PUBLISHED_TAG already has the kernel image and modules."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          REPOSITORY_TAGS="$(git tag --list 'v*.*.*')"
+          RELEASE_TAGS="$(jq -r '.[].tag_name' <<< "$RELEASES")"
+          LATEST_RELEASE_TAG="$(
+            printf '%s\n' "$REPOSITORY_TAGS" "$RELEASE_TAGS" \
+              | sed -nE '/^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$/p' \
+              | LC_ALL=C sort -V \
+              | tail -n 1
+          )"
+          LATEST_RELEASE_TAG="${LATEST_RELEASE_TAG:-v0.0.0}"
+          NEXT_PATCH="$(python3 -c 'print(int(input()) + 1)' <<< "${LATEST_RELEASE_TAG##*.}")"
+          echo "release_tag=${LATEST_RELEASE_TAG%.*}.$NEXT_PATCH" >> "$GITHUB_OUTPUT"
+          echo "exists=false" >> "$GITHUB_OUTPUT"
 
       - name: Install build dependencies
         if: steps.published.outputs.exists == 'false'
@@ -212,20 +205,25 @@ jobs:
           name: wsl2-kernel-${{ steps.artifacts.outputs.kernel_release }}
           path: dist/*
 
-      - name: Create or update GitHub Release
+      - name: Create GitHub Release
         if: steps.published.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.vars.outputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          name: WSL2 kernel ${{ steps.vars.outputs.kernel_tag }}
-          body: |
-            Built from `microsoft/WSL2-Linux-Kernel` tag `${{ steps.vars.outputs.kernel_tag }}`.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.published.outputs.release_tag }}
+          KERNEL_TAG: ${{ steps.vars.outputs.kernel_tag }}
+          KERNEL_RELEASE: ${{ steps.artifacts.outputs.kernel_release }}
+        shell: bash
+        run: |
+          set -euo pipefail
 
-            Included assets:
-            - `bzImage-${{ steps.artifacts.outputs.kernel_release }}`
-            - `modules-${{ steps.artifacts.outputs.kernel_release }}.vhdx`
-          files: |
-            dist/bzImage-${{ steps.artifacts.outputs.kernel_release }}
-            dist/modules-${{ steps.artifacts.outputs.kernel_release }}.vhdx
-          generate_release_notes: true
+          KERNEL_IMAGE="bzImage-${KERNEL_RELEASE}"
+          MODULES_IMAGE="modules-${KERNEL_RELEASE}.vhdx"
+          printf -v NOTES 'Built from `microsoft/WSL2-Linux-Kernel` tag `%s`.\n\nIncluded assets:\n- `%s`\n- `%s`' \
+            "$KERNEL_TAG" "$KERNEL_IMAGE" "$MODULES_IMAGE"
+
+          gh release create "$RELEASE_TAG" "dist/$KERNEL_IMAGE" "dist/$MODULES_IMAGE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "WSL2 kernel $KERNEL_TAG" \
+            --notes "$NOTES" \
+            --generate-notes
